@@ -1,8 +1,8 @@
 #!/bin/bash
 
 # The path to the input MKV file and output directory
-INPUT_FILE="/path/to/input_file.mkv"
-EXTRACTION_FOLDER="/path/to/extraction_folder"
+INPUT_FILE="./output.mkv"
+EXTRACTION_FOLDER="./Envy_West_Tree_19/"
 
 # Set the run options
 RUN_OPTIONS="-a"

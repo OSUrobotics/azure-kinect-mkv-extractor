@@ -3,7 +3,7 @@ import cv2
 from argparse import ArgumentParser
 from typing import Optional, Tuple
 import csv
-import open3d
+#import open3d
 import os
 import shutil
 import json
@@ -55,8 +55,8 @@ def save_pointcloud(capture, calibration, path, frame):
     open3d.io.write_point_cloud(complete_path, pcd)
 
 def save_depth_raw(capture, path, frame):
-    complete_path = os.path.join(path, "depth/depth_raw_" + str(frame) + ".png")
-    cv2.imwrite(complete_path, capture.depth)
+    complete_path = os.path.join(path, "depth/depth_raw_" + str(frame) + ".npy")
+    np.save(complete_path, capture.depth)
 
 
 def save_color_raw(capture, path, frame):
