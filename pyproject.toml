@@ -1,0 +1,17 @@
+[project]
+name = "azure-kinect-mkv-extractor"
+version = "0.1.0"
+requires-python = ">=3.12.7"
+dependencies = [
+    "ipykernel>=7.2.0",
+    "ipympl>=0.10.0",
+    "matplotlib>=3.10.8",
+    "nbconvert>=7.17.0",
+    "numpy>=2.4.4",
+    "open3d>=0.19.0",
+    "opencv-python>=4.13.0.92",
+    "otter-grader>=6.1.6",
+    "pip>=26.0.1",
+    "pyk4a-bundle>=1.5.0.1",
+    "scipy>=1.17.1",
+]
