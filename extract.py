@@ -54,9 +54,13 @@ def save_pointcloud(capture, calibration, path, frame):
     # Save as .ply file
     open3d.io.write_point_cloud(complete_path, pcd)
 
-def save_depth_raw(capture, path, frame):
-    complete_path = os.path.join(path, "depth/depth_raw_" + str(frame) + ".npy")
-    np.save(complete_path, capture.depth)
+def save_depth_raw(capture, path, frame, transformed: bool=False):
+    if transformed:
+        complete_path = os.path.join(path, "depth/depth_raw_transformed_" + str(frame) + ".npy")
+        np.save(complete_path, capture.transformed_depth)
+    else:
+        complete_path = os.path.join(path, "depth/depth_raw_" + str(frame) + ".npy")
+        np.save(complete_path, capture.depth)
 
 
 def save_color_raw(capture, path, frame):
@@ -238,7 +242,7 @@ def main():
             # Only process if we have depth and color
             if capture.color is not None and capture.depth is not None:
                 if args.depth or all_flag:
-                    save_depth_raw(capture, output_dir, frame)
+                    save_depth_raw(capture, output_dir, frame, args.depth_to_color)
                 if args.color or all_flag:
                     save_color_raw(capture, output_dir, frame)
                 if args.pointcloud or all_flag:
