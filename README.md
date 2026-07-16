@@ -3,15 +3,63 @@
 Used to extract pointclouds, depth, ir, camera information, color, imu and transformations from a recorded azure connect mkv file. Built off of the python wrapper for the azure sdk Pyk4a: https://github.com/etiennedub/pyk4a. Requires you to have the Azure SDK already installed.
 
 ### Install Prerequisites
-##### Azure Specific
+##### Azure Specific - these are the (someone clunky) original instructions
+# Actual ubuntu 22.4 commands below
 Azure SDK: https://github.com/microsoft/Azure-Kinect-Sensor-SDK
 
 Pyk4a: https://github.com/etiennedub/pyk4a
 
-##### Python
-Open3d, Opencv, Numpy
+Ubuntu:
+## First, install the libsound library
+# Add the Ubuntu 20.04 repository paths
+sudo apt-add-repository -y "deb http://archive.ubuntu.com/ubuntu focal main"
+sudo apt-add-repository -y "deb http://archive.ubuntu.com/ubuntu focal universe"
+sudo apt update
 
-```pip3 install open3d numpy opencv-python```
+# Install the sound libraries natively
+sudo apt install -y libsoundio1 libsoundio-dev
+
+# Remove the 20.04 repository to keep your system clean
+sudo apt-add-repository -r -y "deb http://archive.ubuntu.com/ubuntu focal main"
+sudo apt-add-repository -r -y "deb http://archive.ubuntu.com/ubuntu focal universe"
+sudo apt update
+
+## Next install the k4a libraries (all but tools)
+mkdir -p ~/k4a_fix && cd ~/k4a_fix
+
+# Download the three core deb files using a curl data pipeline
+curl -sSL -o libk4a.deb https://packages.microsoft.com/ubuntu/18.04/prod/pool/main/libk/libk4a1.4/libk4a1.4_1.4.1_amd64.deb
+curl -sSL -o libk4a-dev.deb https://packages.microsoft.com/ubuntu/18.04/prod/pool/main/libk/libk4a1.4-dev/libk4a1.4-dev_1.4.1_amd64.deb
+curl -sSL -o k4a-tools.deb https://microsoft.com
+
+curl -sSL -O https://packages.microsoft.com/config/ubuntu/18.04/packages-microsoft-prod.deb
+sudo dpkg -i packages-microsoft-prod.deb
+
+# install the libraries
+# Register EULA acceptance key
+echo 'libk4a1.4 libk4a1.4/accepted-eula-hash string 0f5d5c5de396e4fee4c0753a21fee0c1ed726cf0316204edda484f08cb266d76' | sudo debconf-set-selections
+
+# Unpack and verify dependencies locally
+sudo apt install -y ./libk4a.deb ./libk4a-dev.deb 
+
+sudo apt update
+sudo apt install k4a-tools
+
+# Finally, the easy one 
+pip install pyk4a
+
+# Check k4a install
+At this point, you can run k4aviewer and it should pop up the mkv viewer
+
+
+##### Python
+Open3d, Opencv, Numpy. Note: k4a needs an older version of numpy. This is saved in requirements.txt
+
+```pip3 install open3d numpy==1.26.4 opencv-python pyk4a```
+
+You may also need to add this line to your .bashrc to have the default library location. Don't forget to source the .bashrc file after adding this line.
+
+```export LD_LIBRARY_PATH=/usr/lib/x86_64-linux-gnu:$LD_LIBRARY_PATH```
 
 
 ### Example Usage
