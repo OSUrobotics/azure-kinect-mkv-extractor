@@ -37,7 +37,7 @@ def convert_to_bgra(color_image):
 
 
 def save_pointcloud(capture, calibration, path, frame):
-    complete_path = os.path.join(path, "pointcloud/pointcloud_" + str(frame) + ".ply")
+    complete_path = os.path.join(path, "pointcloud/pointcloud_" + f"{frame:04}" + ".ply")
 
     # Convert color and get points and colors for the image
     color_converted = convert_to_bgra(capture.color)
@@ -54,28 +54,35 @@ def save_pointcloud(capture, calibration, path, frame):
     # Save as .ply file
     open3d.io.write_point_cloud(complete_path, pcd)
 
-def save_depth_raw(capture, path, frame, transformed: bool=False):
+
+def save_depth(capture, path, frame, transformed: bool=False):
     if transformed:
-        complete_path = os.path.join(path, "depth/depth_raw_transformed_" + str(frame) + ".npy")
+        complete_path = os.path.join(path, "depth/depth_raw_transformed_" + f"{frame:04}" + ".npy")
         np.save(complete_path, capture.transformed_depth)
     else:
-        complete_path = os.path.join(path, "depth/depth_raw_" + str(frame) + ".npy")
+        complete_path = os.path.join(path, "depth/depth_raw_" + f"{frame:04}" + ".npy")
         np.save(complete_path, capture.depth)
 
 
-def save_color_raw(capture, path, frame):
-    complete_path = os.path.join(path, "color/color_raw_" + str(frame) + ".png")
-    cv2.imwrite(complete_path, convert_to_bgra(capture.color))
+def save_color(capture, path, frame, transformed: bool=False):
+    if transformed: 
+        color_converted = convert_to_bgra(capture.color)
+        # transform to depth
+        colors_transformed = transformation.color_image_to_depth_camera(color_converted, capture.depth, calibration, True)
+        complete_path = os.path.join(path, "color/color_to_depth_" + f"{frame:04}" + ".png")
+        cv2.imwrite(complete_path, colors_transformed)
+    else:
+        complete_path = os.path.join(path, "color/color_" + f"{frame:04}" + ".png")
+        cv2.imwrite(complete_path, convert_to_bgra(capture.color))
 
 
-def save_ir_raw(capture, path, frame):
-    complete_path = os.path.join(path, "ir/ir_raw_" + str(frame) + ".png")
-    cv2.imwrite(complete_path, capture.ir)
-
-
-def save_ir_to_color(capture, path, frame):
-    complete_path = os.path.join(path, "ir_to_color/ir_to_color_" + str(frame) + ".png")
-    cv2.imwrite(complete_path, capture.transformed_ir)
+def save_ir(capture, path, frame, transformed: bool=False):
+    if transformed:
+        complete_path = os.path.join(path, "ir/ir_to_color_" + f"{frame:04}" + ".png")
+        cv2.imwrite(complete_path, capture.transformed_ir)
+    else:
+        complete_path = os.path.join(path, "ir/ir_" + f"{frame:04}" + ".png")
+        cv2.imwrite(complete_path, capture.ir)
 
 
 def save_imu(imu_data, path):
@@ -89,31 +96,21 @@ def save_imu(imu_data, path):
              imu_data["gyro_timestamp"]])
 
 
-def save_color_to_depth(capture, calibration, path, frame):
-    color_converted = convert_to_bgra(capture.color)
-    # transform to depth
-    colors_transformed = transformation.color_image_to_depth_camera(color_converted, capture.depth, calibration, True)
-    complete_path = os.path.join(path, "color_to_depth/color_to_depth_" + str(frame) + ".png")
-    cv2.imwrite(complete_path, colors_transformed)
-
-
-def save_depth_to_color(capture, path, frame):
-    complete_path = os.path.join(path, "depth_to_color/depth_to_color_" + str(frame) + ".png")
-    cv2.imwrite(complete_path, capture.transformed_depth)
-
-
 def save_depth_to_point(capture, path, frame):
-    complete_path = os.path.join(path, "depth_to_point/depth_to_point_" + str(frame) + ".ply")
+    complete_path = os.path.join(path, "depth_to_point/depth_to_point_" + f"{frame:04}" + ".ply")
     pcd = open3d.geometry.PointCloud()
     pcd.points = open3d.utility.Vector3dVector(capture.depth_point_cloud.reshape((-1, 3)))
     # Save as .ply file
     open3d.io.write_point_cloud(complete_path, pcd)
 
 
-def save_depth_colorized(capture, calibration, path, frame, clipping_range):
-    transformed_depth = transformation.depth_image_to_color_camera(capture.depth, calibration, True)
-    complete_path = os.path.join(path, "depth_colorized/depth_colorized_" + str(frame) + ".png")
-    cv2.imwrite(complete_path, colorize(transformed_depth, clipping_range=clipping_range))
+def save_depth_colorized(capture, path, frame, clipping_range, transform: bool):
+    if transform:
+        complete_path = os.path.join(path, "depth_colorized/depth_colorized_transformed" + f"{frame:04}" + ".png")
+        cv2.imwrite(complete_path, colorize(capture.transformed_depth, clipping_range=clipping_range))
+    else:
+        complete_path = os.path.join(path, "depth_colorized/depth_colorized_" + f"{frame:04}" + ".png")
+        cv2.imwrite(complete_path, colorize(capture.depth, clipping_range=clipping_range))
 
 
 def save_camera_calibration(playback, path):
@@ -158,10 +155,17 @@ def main():
     parser = ArgumentParser(prog="AzureExtractor",
                             description="Takes a pre-recorded azure .mkv file and extracts pointcloud, depth data, imu, ir and camera calibration for each frame. Uses the pyk4a package.")
     # All optional arguments
+    # Controlling how many frames to save and how to number them
     parser.add_argument("-s", "--start", type=float, help="Sets starting position in seconds.", default=0.0)
     parser.add_argument("-e", "--stop", type=float, help="Sets ending position in seconds.", default=None)
-    parser.add_argument("-d", "--depth", help="Optional flag to save depth mask data.", action="store_const",
+    parser.add_argument("-k", "--skip", type=int, help="Only save every nth frame.", default=1)
+    parser.add_argument("-o", "--original", type=bool, help="If skipping or start is not 0, keep original frame number or number sequentially", default=True)
+
+    # Which data to write out (depth, depth colorized, color, point cloud, imu)
+    parser.add_argument("-d", "--depth", help="Optional flag to save raw depth data.", action="store_const",
                         const="depth", default=None)
+    parser.add_argument("-dc", "--depth_colorized", help="Optional flag to save colorized depth data.", action="store_const",
+                        const="depth_colorized", default=None)
     parser.add_argument("-p", "--pointcloud",
                         help="Optional flag to save pointcloud data from depth image transformed to color image space",
                         action="store_const", const="pointcloud", default=None)
@@ -171,26 +175,28 @@ def main():
                         default=None)
     parser.add_argument("-ir", "--ir", help="Optional flag to save ir data.", action="store_const", const="ir",
                         default=None)
+    
+    parser.add_argument("-cc", "--camera_calibration", help="Optional flag to save all camera calibration parameters.",
+                        action="store_const", const="camera_calibration", default=None)
+    parser.add_argument("-a", "--all", help="Optional flag to save every extracted element.", action="store_true")
+
+    # Convert depth to color or color to depth or neither
+    parser.add_argument("-dtc", "--depth_to_color", 
+                        help="Optional flag to save depth image transformed to color image space", action="store_const",
+                        const="depth_to_color", default=None)
     parser.add_argument("-ctd", "--color_to_depth",
                         help="Optional flag to save color image transformed to depth image space", action="store_const",
                         const="color_to_depth", default=None)
-    parser.add_argument("-dtc", "--depth_to_color",
-                        help="Optional flag to save depth image transformed to color image space", action="store_const",
-                        const="depth_to_color", default=None)
     parser.add_argument("-dtp", "--depth_to_point",
                         help="Optional flag to save depth image transformed to a pointcloud without transforming it to color image space first.",
                         action="store_const", const="depth_to_point", default=None)
     parser.add_argument("-itc", "--ir_to_color", help="Optional flag to save ir image transformed to color image space",
                         action="store_const", const="ir_to_color", default=None)
-    parser.add_argument("-dcol", "--depth_colorized",
-                        help="Optional flag to save colorized depth image (visualization purposes)",
-                        action="store_const", const="depth_colorized", default=None)
+    
+    # For controlling depth to colorization
     parser.add_argument("-cr", "--clipping_range", nargs=2, type=int,
                         help="Optional flag to set the clipping range for colorized depth image (default is 0-5000)",
                         default=(0, 5000))
-    parser.add_argument("-cc", "--camera_calibration", help="Optional flag to save all camera calibration parameters.",
-                        action="store_const", const="camera_calibration", default=None)
-    parser.add_argument("-a", "--all", help="Optional flag to save every extracted element.", action="store_true")
     # Required Arguments
     parser.add_argument("MKV_PATH", type=str, help="Path to MKV file written by k4arecorder.")
     parser.add_argument("OUTPUT_PATH", type=str, help="Path to output directory (ie: path/to/dir/extraction_folder )")
@@ -204,13 +210,20 @@ def main():
     all_flag: bool = args.all
 
     # Initialize the needed directories based on arguments
+    dirs = ["depth", "color", "pointcloud", "imu", "ir",
+            "depth_colorized",
+            "camera_calibration", "imu"]
     if all_flag:
-        init_directories(["depth", "color", "pointcloud", "imu", "ir",
-                          "color_to_depth", "depth_to_color", "depth_to_point",
-                          "ir_to_color", "depth_colorized", "ir_to_color",
-                          "camera_calibration", "imu"], output_dir=output_dir)
+        init_directories(dirs, output_dir=output_dir)
+        print(dirs)
     else:
-        names = [i for i in vars(args).values() if i is not None and isinstance(i, str)][:-2]
+        names = []
+        for val in vars(args).values():
+            if val is None:
+                continue
+            if isinstance(val, str):
+                if val in dirs:
+                    names.append(val)
         print(names)
         init_directories(names, output_dir=output_dir)
 
@@ -229,6 +242,8 @@ def main():
     if stop_time != None:
         end_timestamp = int(stop_time * 1000000)
     frame = 0
+    count = 0
+
     # Loops until EOF or optional end timestamp
     while True:
         try:
@@ -236,31 +251,38 @@ def main():
             capture = playback.get_next_capture()
             imu = playback.get_next_imu_sample()
 
-            frame += 1
             if end_timestamp != None and capture.color_timestamp_usec >= end_timestamp:
                 break
+
+            if not frame % args.skip == 0:
+                print(f" Skipping frame {frame}")
+                frame += 1
+                continue
+            
+            indx = frame
+            if not args.original:
+                indx = count
+
+            print(f" Writing frame {frame} as {indx}")
             # Only process if we have depth and color
             if capture.color is not None and capture.depth is not None:
                 if args.depth or all_flag:
-                    save_depth_raw(capture, output_dir, frame, args.depth_to_color)
+                    save_depth(capture, output_dir, indx, args.depth_to_color is not None)
                 if args.color or all_flag:
-                    save_color_raw(capture, output_dir, frame)
+                    save_color(capture, output_dir, indx, args.color_to_depth is not None)
                 if args.pointcloud or all_flag:
-                    save_pointcloud(capture, playback.calibration, output_dir, frame)
+                    save_pointcloud(capture, playback.calibration, output_dir, indx)
                 if args.imu or all_flag:
                     save_imu(imu, output_dir)
                 if args.ir or all_flag:
-                    save_ir_raw(capture, output_dir, frame)
-                if args.color_to_depth or all_flag:
-                    save_color_to_depth(capture, playback.calibration, output_dir, frame)
-                if args.depth_to_color or all_flag:
-                    save_depth_to_color(capture, output_dir, frame)
+                    save_ir(capture, output_dir, indx, args.ir_to_color is not None)
                 if args.depth_to_point or all_flag:
-                    save_depth_to_point(capture, output_dir, frame)
+                    save_depth_to_point(capture, output_dir, indx)
                 if args.depth_colorized or all_flag:
-                    save_depth_colorized(capture, playback.calibration, output_dir, frame, args.clipping_range)
-                if args.ir_to_color or all_flag:
-                    save_ir_to_color(capture, output_dir, frame)
+                    save_depth_colorized(capture, output_dir, indx, args.clipping_range, args.depth_to_color)
+
+            count += 1
+            frame += 1
         except EOFError:
             break
 
